@@ -8,7 +8,9 @@ import pytest
 from PIL import Image
 
 from media_origin.benchmark_clip import normalized_excerpt
+from media_origin.dataset import Asset
 from media_origin.media import MediaError, decode
+from media_origin.prepare import fetch_image
 from media_origin.recompress import recompress
 
 
@@ -88,3 +90,18 @@ def test_benchmark_excerpt_is_reproducible(tmp_path):
     assert first == normalized_excerpt(str(source))
     sample = decode(first)
     assert sample.duration == pytest.approx(3)
+
+
+def test_high_resolution_benchmark_image_is_prepared_for_the_same_decoder(tmp_path):
+    folder = tmp_path / "media/image"
+    folder.mkdir(parents=True)
+    source = folder / "sample.jpg"
+    Image.new("RGB", (6000, 4000), "navy").save(source, "JPEG")
+    with pytest.raises(MediaError, match="20 megapixels"):
+        decode(source.read_bytes())
+    asset = Asset(
+        "sample", "image", "camera", "train", "group", "", "source", "license", "creator",
+        "url", "media/image/sample-standard.jpg", "",
+    )
+    prepared = decode(fetch_image(tmp_path, asset, asset.url))
+    assert max(prepared.width, prepared.height) == 1280

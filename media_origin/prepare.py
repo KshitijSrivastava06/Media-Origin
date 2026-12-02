@@ -10,13 +10,14 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from itertools import zip_longest
+from io import BytesIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from .dataset import Asset, COLUMNS, audit, asset_path
+from .dataset import Asset, COLUMNS, audit, asset_path, read_manifest
 from .files import digest_file
 
 HUB = "https://huggingface.co"
@@ -173,7 +174,7 @@ def image_candidates() -> Iterator[tuple[Asset, str]]:
                 yield Asset(
                     asset_id, "image", label, split, group, "" if is_camera else row["model"],
                     f"{IMAGES}@{IMAGE_REVISION}/core/{split}/{index}",
-                    terms, attribution, viewer_url(split, index, 1), f"media/image/{asset_id}.jpg", "",
+                    terms, attribution, viewer_url(split, index, 1), f"media/image/{asset_id}-standard.jpg", "",
                 ), uri
         if min(counts.values()) < target:
             raise RuntimeError(f"Image subset incomplete for {split}: {counts}")
@@ -212,12 +213,8 @@ def download_asset(root: Path, entry: tuple[Asset, str]) -> Asset:
     local = asset_path(root, asset)
     if local.exists() and (not asset.sha256 or digest_file(local) == asset.sha256):
         return replace(asset, sha256=digest_file(local))
-    if asset.modality == "image" and uri == asset.url:
-        uri = json.loads(fetch(uri, 1024**2))["rows"][0]["row"]["image"]["src"]
-        if f"/{IMAGE_REVISION}/" not in uri:
-            raise ValueError("Image viewer revision differs from the frozen dataset")
     if asset.modality == "image":
-        content = fetch(uri, 10 * 1024**2)
+        content = fetch_image(root, asset, uri)
     else:
         from av.error import FFmpegError
         from .benchmark_clip import normalized_excerpt
@@ -237,9 +234,45 @@ def download_asset(root: Path, entry: tuple[Asset, str]) -> Asset:
     return replace(asset, sha256=digest)
 
 
-def prepare_dataset(manifest: Path) -> None:
-    from .dataset import read_manifest
+def fetch_image(root: Path, asset: Asset, uri: str) -> bytes:
+    from PIL import Image, ImageOps
 
+    # An earlier acquisition may have cached the source JPEG before normalization.
+    source_cache = asset_path(root, replace(asset, path=f"media/image/{asset.asset_id}.jpg"))
+    if source_cache.is_file():
+        content = source_cache.read_bytes()
+    else:
+        if uri == asset.url:
+            uri = json.loads(fetch(uri, 1024**2))["rows"][0]["row"]["image"]["src"]
+            if f"/{IMAGE_REVISION}/" not in uri:
+                raise ValueError("Image viewer revision differs from the frozen dataset")
+        content = fetch(uri, 10 * 1024**2)
+    if not asset.path.endswith("-standard.jpg"):
+        return content
+    output = BytesIO()
+    with Image.open(BytesIO(content)) as source:
+        source.draft("RGB", (1280, 1280))
+        image = ImageOps.exif_transpose(source).convert("RGB")
+        image.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
+        image.save(output, format="JPEG", quality=92)
+    return output.getvalue()
+
+
+def write_manifest(manifest: Path, assets: list[Asset]) -> None:
+    with NamedTemporaryFile(dir=manifest.parent, delete=False, mode="w", newline="", encoding="utf-8") as stream:
+        temporary = Path(stream.name)
+        writer = csv.DictWriter(stream, fieldnames=COLUMNS, lineterminator="\n")
+        try:
+            writer.writeheader()
+            writer.writerows(vars(asset) for asset in assets)
+            stream.close()
+            audit(temporary)
+            temporary.replace(manifest)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def prepare_dataset(manifest: Path) -> None:
     frozen = manifest.exists()
     if frozen:
         entries = [(asset, asset.url) for asset in read_manifest(manifest)]
@@ -281,17 +314,7 @@ def prepare_dataset(manifest: Path) -> None:
         }
         if counts != expected:
             raise ValueError(f"Available stills did not fill all split quotas: {counts}")
-        with NamedTemporaryFile(dir=manifest.parent, delete=False, mode="w", newline="", encoding="utf-8") as stream:
-            temporary = Path(stream.name)
-            writer = csv.DictWriter(stream, fieldnames=COLUMNS, lineterminator="\n")
-            try:
-                writer.writeheader()
-                writer.writerows(vars(asset) for asset in assets)
-                stream.close()
-                audit(temporary)
-                temporary.replace(manifest)
-            finally:
-                temporary.unlink(missing_ok=True)
+        write_manifest(manifest, assets)
     print(audit(manifest))
 
 
