@@ -16,3 +16,4 @@ jobs:
       - run: python -m pip check
       - run: python -m pytest -q
       - run: python -m media_origin.dataset --metadata-only
+      - run: python -m media_origin.dataset data/video-refit.csv --metadata-only

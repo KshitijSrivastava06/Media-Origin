@@ -2,12 +2,12 @@
 
 | Phase | Status | Evidence and resume point |
 | --- | --- | --- |
-| 1. Environment and data | Passed | The pinned encoder produced a 2 × 512 CPU embedding batch. The dataset audit verified 240 stills and 90 clips, including 30 test examples in each class for each modality. |
+| 1. Environment and data | Passed | The pinned encoder produced a 2 × 512 CPU embedding batch. Audited the initial 330-asset manifest and the follow-up 370-asset manifest. Both include 30 test originals per class per modality. |
 | 2. Image baseline | Passed | The standardized dataset provided all 180 development images. Both locked Python environments produced the same fitted bundle checksum. |
-| 3. Video scoring | Baseline passed, follow-up in progress | All 30 baseline validation clips scored. The follow-up trains a clip-specific classifier because the still-trained video path missed the experimental recall target. |
-| 4. Demo | Passed on baseline | Real image and video smoke tests passed in a clean environment with external Python sockets blocked. Run the same tests on the final bundle. |
-| 5. Evaluation | Baseline frozen and evaluated | Baseline still recall was 16/30 and video recall was 0/30. The full report and a verified media snapshot are in `artifacts/releases/0.1.0/`. Prepare and freeze the follow-up before evaluating fresh clips. |
-| 6. Release | In progress | Clean environment and CLI exports verified for the baseline. Repeat for the final model and tag the local release. |
+| 3. Video scoring | Passed | The baseline tuned on 30 clips. The follow-up trained on 50 clips, selected the policy on 20 validation clips and reproduced the fitted bundle checksum in both environments. |
+| 4. Demo | Passed | Real image and video uploads, matching exports and clear behavior passed with external Python sockets blocked in a clean environment. |
+| 5. Evaluation | Passed reproducibility criteria | Frozen evaluation reports are available for both releases. Active recall was 16/30 for stills and 20/30 for clips. Both missed the 70% experimental target. |
+| 6. Release | Passed | The active 0.2.0 bundle and 370-asset snapshot were verified. All 21 tests passed in a clean environment and the CLI produced both demo reports. |
 
 ## Work log
 
@@ -21,10 +21,13 @@
 - Setup and acquisition outputs are kept in `setup.log`, `dataset-streamed.log` and `encoder.log`. Earlier attempts have separate logs with descriptive names. The fresh-environment setup uses `clean-setup.log`.
 - The initial audit and first image fit are recorded in `dataset-audit.log` and `phase-2-image.log`. The refit uses standardized stills. See `still-normalization.log`, `dataset-final-audit.log` and `phase-2-refit.log`. Use the current manifest and keep the initial artifact only as experiment history.
 - `phase-2-release.log` records matching bundle digests across both environments. `phase-3-release.log` and `phase-4-release-verified.log` record video tuning and the real-media demo. The baseline freeze, full metrics and snapshot checks are in `phase-5-freeze.log`, `phase-5-evaluation.log` and `phase-5-baseline-archive.log`.
-- The video follow-up downloads fresh action groups. See `video-refit-data.log`. The original holdout remains excluded from the follow-up manifest.
+- Captured the follow-up download problem and successful retry in `video-refit-data.log` and `video-refit-resume.log`. `video-refit-audit.log` verifies disjoint test actions and the unchanged still cohort.
+- Fit, repeated, froze and evaluated the clip classifier. See `video-refit-fit.log`, `video-refit-repeat.log`, `video-refit-freeze.log` and `video-refit-evaluation.log`. The frozen baseline was also scored on the same fresh clips. See `video-refit-baseline-comparison.log`.
+- Verified both local archives, activated 0.2.0, and ran dependency, fixture and real-media tests from the clean environment. See `phase-6-package.log`, `phase-6-release-tests.log`, `phase-6-release-cli-image.log` and `phase-6-release-cli-video.log`.
+- Checked the documented Streamlit launch on the loopback interface and verified both manifest checks used by CI. See `phase-6-http-smoke.log` and `phase-6-ci-audits.log`. Local Git release details are in `phase-6-git.log`.
 
 ## Resume checklist
 
-1. From this directory, use `./.venv/Scripts/python.exe`. Run the setup commands in the README if the environment is missing.
-2. Run `python -m media_origin.dataset`. If data or weights are missing, run `python -m media_origin.prepare dataset` or `python -m media_origin.prepare encoder`. Existing verified files are reused.
-3. If `data/video-refit.csv` is missing, resume `python -m media_origin.prepare video-refit`. Fit with that manifest and `--artifacts artifacts/clip-head` for both training commands. Pass `--clip-classifier` to the video command. Copy the verified encoder into that artifact directory, freeze the bundle and evaluate it before promoting it.
+1. From this directory, launch the active demo with `./.venv/Scripts/python.exe -m streamlit run app.py`. Run setup from the README if the environment is missing.
+2. Audit the active dataset with `python -m media_origin.dataset data/video-refit.csv`. If assets are missing, restore them from `artifacts/releases/0.2.0/benchmark-media.zip` or run the README's preparation command.
+3. Review `artifacts/evaluation.json` and `MODEL_CARD.md` before the next experiment. Keep the existing releases and use a new artifact directory for training. Future detection claims require a fresh holdout.

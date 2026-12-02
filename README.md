@@ -4,17 +4,23 @@ A student-built, local tool that screens still images and short videos for signs
 
 ## Run on Windows
 
-Use PowerShell from this directory with Python 3.12 installed. The first setup downloads packages, encoder weights and a small research dataset. The app uses CPU and can run offline after setup.
+From this prepared workspace, launch the demo with PowerShell.
+
+```powershell
+& .\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+For a fresh setup, use Python 3.12. Setup downloads packages, encoder weights and a small research dataset. The app uses CPU and can run offline after setup.
 
 ```powershell
 py -3.12 -m venv .venv
 $python = ".\.venv\Scripts\python.exe"
 & $python -m pip install -r requirements.lock
 & $python -m media_origin.prepare encoder
-& $python -m media_origin.prepare dataset
-& $python -m media_origin.dataset
-& $python -m media_origin.train image
-& $python -m media_origin.train video
+& $python -m media_origin.prepare dataset --manifest data/video-refit.csv
+& $python -m media_origin.dataset data/video-refit.csv
+& $python -m media_origin.train image --manifest data/video-refit.csv
+& $python -m media_origin.train video --clip-classifier --manifest data/video-refit.csv
 & $python -m streamlit run app.py
 ```
 
@@ -28,15 +34,17 @@ The CLI uses the same analysis. Replace the example path with your file.
 
 During phase 2, use `--bundle artifacts/image-bundle.json` to try image inference before fitting the video policy.
 
-## Evaluate and maintain the model
+## Evaluate and maintain a release
 
 ```powershell
 & $python -m pytest -q
-& $python -m media_origin.evaluate freeze
-& $python -m media_origin.evaluate run
+& $python -m media_origin.evaluate freeze --manifest data/video-refit.csv
+& $python -m media_origin.evaluate run --manifest data/video-refit.csv
 ```
 
-Freeze the configuration before running the held-out test. The evaluation writes `artifacts/evaluation.json` and records local MLflow runs in `logs/mlruns/`. To compare an updated model, keep the existing artifact directory and use a new directory with `--artifacts` on both training commands and both evaluation commands. Copy the verified encoder into that directory before training. The CLI can load a different complete bundle with `--bundle`. To roll back the app, restore the prior verified bundle to `artifacts/model-bundle.json`.
+Freeze the configuration before running the held-out test. The evaluation writes `artifacts/evaluation.json` and records local MLflow runs in `logs/mlruns/`. To train a candidate, use a separate directory with `--artifacts` on both training commands and both evaluation commands. Copy the verified encoder into that directory before training. The CLI can load its bundle with `--bundle`.
+
+The active demo loads `artifacts/model-bundle.json`. The local release directories under `artifacts/releases/` hold a manifest, verified dataset archive, bundle and evaluation for each release. To roll back the demo, restore the earlier bundle to the active path. To recover the exact benchmark files, extract the corresponding `benchmark-media.zip` into `data/` and rerun the manifest audit.
 
 Treat the detector as a learning tool. Use independent evidence to establish authenticity. Brief video edits can fall between samples. See the [model card](MODEL_CARD.md), [dataset sources](data/README.md), and [implementation log](logs/progress.md).
 
