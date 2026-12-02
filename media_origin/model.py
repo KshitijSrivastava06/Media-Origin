@@ -51,13 +51,27 @@ def disagree(scores: np.ndarray, thresholds: dict) -> bool:
     return bool(scores.min() <= thresholds["low"] and scores.max() >= thresholds["high"])
 
 
-def classify(modality: str, width: int, height: int, scores: np.ndarray, bundle: dict) -> tuple[str, list[str]]:
+def clip_features(embeddings: np.ndarray, method: str) -> np.ndarray:
+    pooled = embeddings.mean(axis=0)
+    if method == "mean":
+        return pooled
+    if method == "mean-and-motion":
+        # Feature changes supplement the pooled appearance signal.
+        motion = np.abs(np.diff(embeddings, axis=0)).mean(axis=0) if len(embeddings) > 1 else np.zeros_like(pooled)
+        return np.concatenate((pooled, 4 * motion))
+    raise ValueError(f"Unknown clip feature method: {method}")
+
+
+def classify(
+    modality: str, width: int, height: int, scores: np.ndarray, bundle: dict,
+    clip_score: float | None = None,
+) -> tuple[str, list[str]]:
     if min(width, height) < MIN_SIDE:
         return INCONCLUSIVE, [f"The shorter side is below {MIN_SIDE} pixels."]
     if modality == "video":
         if disagree(scores, bundle["image_thresholds"]):
             return INCONCLUSIVE, ["Sampled frames contain both strong and weak generation signals."]
-        score = combine(scores, bundle["aggregation"])
+        score = clip_score if clip_score is not None else combine(scores, bundle["aggregation"])
         label = finding(score, bundle["video_thresholds"])
     else:
         label = finding(float(scores[0]), bundle["image_thresholds"])
@@ -82,8 +96,13 @@ class Detector:
         media = decode(payload)
         if media.modality == "video" and "video_thresholds" not in self.bundle:
             raise ValueError("Train the video policy and load the complete model bundle to analyze clips.")
-        scores = score_features(self.encoder.embed(media.frames), self.bundle["classifier"])
-        label, limitations = classify(media.modality, media.width, media.height, scores, self.bundle)
+        embeddings = self.encoder.embed(media.frames)
+        scores = score_features(embeddings, self.bundle["classifier"])
+        clip_score = None
+        if media.modality == "video" and "video_classifier" in self.bundle:
+            features = clip_features(embeddings, self.bundle["clip_feature_method"])
+            clip_score = float(score_features(features, self.bundle["video_classifier"]))
+        label, limitations = classify(media.modality, media.width, media.height, scores, self.bundle, clip_score)
         report = {
             "schema_version": 1,
             "analyzed_at": datetime.now(timezone.utc).isoformat(),

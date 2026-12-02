@@ -7,3 +7,5 @@ The manifest records the exact selected rows, source revision, origin label, usa
 - **Encoder.** The frozen OpenAI CLIP ViT-B/32 vision model uses Xenova's pinned quantized ONNX export. Setup verifies the upstream LFS digest. [OpenAI CLIP](https://github.com/openai/CLIP) · [ONNX export](https://huggingface.co/Xenova/clip-vit-base-patch32/tree/6b7c523703ae26e39be4b03774966f8571c7f523)
 
 Prompt grouping and content hashes catch documented relationships and exact duplicates. Visual near-duplicates with different prompt metadata may remain. Keep original assets local and consult source terms before redistributing them.
+
+The follow-up video manifest, `video-refit.csv`, keeps the still split fixed. It uses the original video validation pairs plus 10 new pairs for training, 10 new pairs for validation and 30 new pairs for test. The original video test actions are excluded from the follow-up. StableDiffusion remains held out from video development.

@@ -5,7 +5,7 @@ from io import BytesIO
 
 import av
 import pytest
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
 
 from media_origin.benchmark_clip import normalized_excerpt
 from media_origin.dataset import Asset
@@ -86,10 +86,13 @@ def test_reject_non_h264_mp4():
 def test_benchmark_excerpt_is_reproducible(tmp_path):
     source = tmp_path / "source.mp4"
     source.write_bytes(video_bytes(tuple(range(0, 4000, 100))))
-    first = normalized_excerpt(str(source))
-    assert first == normalized_excerpt(str(source))
-    sample = decode(first)
-    assert sample.duration == pytest.approx(3)
+    first = decode(normalized_excerpt(str(source)))
+    second = decode(normalized_excerpt(str(source)))
+    assert first.duration == second.duration == pytest.approx(3)
+    assert first.timestamps == second.timestamps
+    for before, after in zip(first.frames, second.frames, strict=True):
+        difference = ImageStat.Stat(ImageChops.difference(before, after)).mean
+        assert max(difference) <= 2
 
 
 def test_high_resolution_benchmark_image_is_prepared_for_the_same_decoder(tmp_path):

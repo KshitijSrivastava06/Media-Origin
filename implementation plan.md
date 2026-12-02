@@ -13,6 +13,8 @@ Build a single-user, offline Streamlit demo on Python 3.12. The estimated six we
 | **5. Evaluate a frozen bundle · Week 5** | Record the bundle digest before first test evaluation. Evaluate original assets and paired recompressions separately. | One command regenerates the evaluation with counts, Wilson intervals, runtime, hardware and PRD target outcomes. Document errors and whether generators were held out. |
 | **6. Package the portfolio demo · Week 6** | Provide a README, model card, maintenance commands and versioned release. Verify in a clean environment. | A fresh environment verifies the model, passes tests and produces reports for rights-cleared samples. Reports identify the model version. |
 
+If the still-trained frame baseline fails on held-out clips, archive that result and fit a separate logistic classifier on pooled frame embeddings. Compare pooled appearance with appearance plus adjacent-frame changes on video validation data. Use fresh action groups for the second held-out evaluation. Report video recall, false flags and coverage for both experiments.
+
 ## MLOps
 
 - Track code, testing configuration, dependency lock and the dataset manifest with Git. Store source media, cached embeddings, downloaded weights and experiment databases locally.

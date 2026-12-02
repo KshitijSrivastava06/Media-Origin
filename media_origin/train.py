@@ -13,7 +13,7 @@ from .dataset import asset_path, audit, read_manifest
 from .encoder import Encoder, PREPROCESSING_VERSION
 from .files import digest_file, write_json
 from .media import MediaError, decode, read_local
-from .model import BUNDLE_SCHEMA, MIN_SIDE, POLICY_VERSION, combine, disagree, score_features
+from .model import BUNDLE_SCHEMA, MIN_SIDE, POLICY_VERSION, clip_features, combine, disagree, score_features
 from .prepare import ENCODER_NAME, ENCODER_REVISION, ENCODER_SHA256
 from .tracking import experiment
 
@@ -161,12 +161,64 @@ def fit_video(manifest: Path, directory: Path, encoder: Encoder, bundle: dict) -
     return {**bundle, "aggregation": selected, "video_thresholds": thresholds}, metrics
 
 
+def fit_video_classifier(manifest: Path, directory: Path, encoder: Encoder, bundle: dict) -> tuple[dict, dict]:
+    if bundle["dataset_sha256"] != digest_file(manifest):
+        raise ValueError("Fit the image model against the video refit manifest first")
+    assets = [asset for asset in read_manifest(manifest) if asset.modality == "video" and asset.split != "test"]
+    rows = feature_rows(assets, manifest.parent, directory / "embeddings", encoder)
+    train = [(asset, embeddings) for asset, embeddings, side in rows if asset.split == "train" and side >= MIN_SIDE]
+    validation = [(asset, embeddings, side) for asset, embeddings, side in rows if asset.split == "validation"]
+    train_labels = np.array([asset.label == "generated" for asset, _ in train])
+    val_labels = np.array([asset.label == "generated" for asset, _, _ in validation])
+    if len(set(train_labels)) != 2 or len(set(val_labels)) != 2:
+        raise ValueError("The clip classifier requires both classes in train and validation")
+    exclusions = np.array([
+        side < MIN_SIDE or disagree(score_features(embeddings, bundle["classifier"]), bundle["image_thresholds"])
+        for _, embeddings, side in validation
+    ])
+    best_rank, best = None, None
+    metrics = {"training_samples": len(train), "validation_samples": len(validation)}
+    for method in ("mean", "mean-and-motion"):
+        x_train = np.stack([clip_features(embeddings, method) for _, embeddings in train])
+        x_val = np.stack([clip_features(embeddings, method) for _, embeddings, _ in validation])
+        for penalty in (1, 10):
+            classifier = LogisticRegression(C=penalty, solver="lbfgs", random_state=SEED, max_iter=1000)
+            classifier.fit(x_train, train_labels)
+            head = {"weights": classifier.coef_[0].tolist(), "bias": float(classifier.intercept_[0])}
+            scores = score_features(x_val, head)
+            thresholds = choose_thresholds(scores, val_labels, exclusions)
+            measured = validation_metrics(scores, val_labels, exclusions, thresholds)
+            accuracy = balanced_accuracy_score(val_labels, scores >= 0.5)
+            metrics[f"{method}_C{penalty}_balanced_accuracy"] = accuracy
+            rank = (
+                max(0, measured["validation_false_flags"] - 0.10),
+                -measured["validation_recall"],
+                -accuracy,
+            )
+            if best_rank is None or rank < best_rank:
+                best_rank = rank
+                best = (method, penalty, thresholds, head, measured)
+    method, penalty, thresholds, head, measured = best
+    metrics.update(measured)
+    return {
+        **bundle,
+        "version": "0.2.0",
+        "clip_feature_method": method,
+        "clip_regularization_c": penalty,
+        "video_classifier": head,
+        "video_thresholds": thresholds,
+    }, metrics
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("modality", choices=("image", "video"))
     parser.add_argument("--manifest", type=Path, default=Path("data/manifest.csv"))
     parser.add_argument("--artifacts", type=Path, default=Path("artifacts"))
+    parser.add_argument("--clip-classifier", action="store_true", help="Fit a separate classifier on clips")
     args = parser.parse_args()
+    if args.clip_classifier and args.modality != "video":
+        parser.error("--clip-classifier applies to video training")
     audit(args.manifest)
     encoder = Encoder(args.artifacts / ENCODER_NAME)
     image_path = args.artifacts / "image-bundle.json"
@@ -182,9 +234,14 @@ def main() -> None:
             run.log_params({"solver": "lbfgs", "C": 1, **bundle["image_thresholds"]})
         else:
             previous = json.loads(image_path.read_text(encoding="utf-8"))
-            bundle, metrics = fit_video(args.manifest, args.artifacts, encoder, previous)
+            if args.clip_classifier:
+                bundle, metrics = fit_video_classifier(args.manifest, args.artifacts, encoder, previous)
+                run.log_params({"clip_features": bundle["clip_feature_method"], "C": bundle["clip_regularization_c"]})
+            else:
+                bundle, metrics = fit_video(args.manifest, args.artifacts, encoder, previous)
+                run.log_param("aggregation", bundle["aggregation"])
             output = args.artifacts / "model-bundle.json"
-            run.log_params({"aggregation": bundle["aggregation"], **bundle["video_thresholds"]})
+            run.log_params(bundle["video_thresholds"])
         run.log_metrics(metrics)
         write_json(output, bundle)
         run.log_param("bundle_sha256", digest_file(output))

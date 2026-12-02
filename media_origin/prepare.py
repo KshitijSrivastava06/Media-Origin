@@ -191,21 +191,84 @@ def video_candidates() -> Iterator[tuple[Asset, str]]:
         # The classifier is fit on stills, so clips need development and test splits only.
         split = "validation" if index < 15 else "test"
         generator = "StableDiffusion" if split == "test" else ("CogVideoX5B" if index % 2 else "BDAnimateDiffLightning")
-        for folder in ("Pexels", generator):
-            relative = f"{folder}/{prompt}/a.mp4"
+        for asset, uri in video_pair(prompt, split, generator):
+            relative = asset.source.partition(f"@{VIDEO_REVISION}/")[2]
             if relative not in paths:
-                raise ValueError(f"Pinned video missing: {relative}")
-            is_camera = folder == "Pexels"
-            asset_id = f"deepaction-{prompt:02d}-{folder.lower()}"
-            uri = f"{HUB}/datasets/{VIDEOS}/resolve/{VIDEO_REVISION}/{relative}"
-            yield Asset(
-                asset_id, "video", "camera" if is_camera else "generated", split,
-                f"deepaction:{prompt}", "" if is_camera else folder,
-                f"{VIDEOS}@{VIDEO_REVISION}/{relative}",
-                "Pexels License" if is_camera else "CC-BY-4.0",
-                "Bohacek and Farid; Pexels contributors" if is_camera else "Bohacek and Farid",
-                uri, f"media/video/{asset_id}-excerpt.mp4", "",
-            ), uri
+                raise ValueError(f"Pinned video missing: {asset.source}")
+            yield asset, uri
+
+
+def video_pair(prompt: int, split: str, generator: str) -> Iterator[tuple[Asset, str]]:
+    for folder in ("Pexels", generator):
+        relative = f"{folder}/{prompt}/a.mp4"
+        is_camera = folder == "Pexels"
+        asset_id = f"deepaction-{prompt:02d}-{folder.lower()}"
+        uri = f"{HUB}/datasets/{VIDEOS}/resolve/{VIDEO_REVISION}/{relative}"
+        yield Asset(
+            asset_id, "video", "camera" if is_camera else "generated", split,
+            f"deepaction:{prompt}", "" if is_camera else folder,
+            f"{VIDEOS}@{VIDEO_REVISION}/{relative}",
+            "Pexels License" if is_camera else "CC-BY-4.0",
+            "Bohacek and Farid; Pexels contributors" if is_camera else "Bohacek and Farid",
+            uri, f"media/video/{asset_id}-excerpt.mp4", "",
+        ), uri
+
+
+def prepare_video_refit(baseline: Path, manifest: Path) -> None:
+    if manifest.exists():
+        prepare_dataset(manifest)
+        return
+    original = read_manifest(baseline)
+    used_groups = {asset.group for asset in original if asset.modality == "video"}
+    repo_url = f"{HUB}/api/datasets/{VIDEOS}/revision/{VIDEO_REVISION}"
+    repo = json.loads(fetch(repo_url, 4 * 1024**2))
+    available = sorted(
+        int(item["rfilename"].split("/")[1])
+        for item in repo["siblings"]
+        if item["rfilename"].startswith("Pexels/") and item["rfilename"].endswith("/a.mp4")
+    )
+    prompts = [prompt for prompt in available if f"deepaction:{prompt}" not in used_groups]
+    random.Random(43).shuffle(prompts)
+    if len(prompts) < 50:
+        raise ValueError("The video refit requires 50 unused action groups")
+    assets = [asset for asset in original if asset.modality == "image"]
+    assets.extend(replace(asset, split="train") for asset in original
+                  if asset.modality == "video" and asset.split == "validation")
+
+    def download(entry: tuple[Asset, str]) -> Asset | None:
+        try:
+            asset = download_asset(manifest.parent, entry)
+        except RuntimeError as error:
+            print(f"Unavailable: {error}", flush=True)
+            return None
+        print(f"Ready fresh video {asset.split} {asset.asset_id}", flush=True)
+        return asset
+
+    def pair_for(prompt: int, split: str, index: int) -> list[tuple[Asset, str]]:
+        development = ("BDAnimateDiffLightning", "CogVideoX5B")
+        generator = "StableDiffusion" if split == "test" else development[index % len(development)]
+        return list(video_pair(prompt, split, generator))
+
+    assignments = [
+        (prompt, "train" if index < 10 else "validation" if index < 20 else "test")
+        for index, prompt in enumerate(prompts[:50])
+    ]
+    entries = [entry for index, (prompt, split) in enumerate(assignments) for entry in pair_for(prompt, split, index)]
+    reserves = iter(prompts[50:])
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        acquired = list(pool.map(download, entries))
+        for index, (prompt, split) in enumerate(assignments):
+            pair = acquired[index * 2:index * 2 + 2]
+            while None in pair:
+                replacement = next(reserves, None)
+                if replacement is None:
+                    raise RuntimeError(f"Ran out of reserve action groups for {split} after {prompt}")
+                print(f"Replace unavailable group {prompt} with {replacement} in {split}", flush=True)
+                prompt = replacement
+                pair = list(pool.map(download, pair_for(prompt, split, index)))
+            assets.extend(pair)
+    write_manifest(manifest, assets)
+    print(audit(manifest))
 
 
 def download_asset(root: Path, entry: tuple[Asset, str]) -> Asset:
@@ -221,7 +284,8 @@ def download_asset(root: Path, entry: tuple[Asset, str]) -> Asset:
 
         for attempt in range(3):
             try:
-                content = normalized_excerpt(uri)
+                source = uri if attempt == 0 else f"{uri}?excerpt_retry={attempt}"
+                content = normalized_excerpt(source)
                 break
             except (OSError, FFmpegError) as error:
                 if attempt == 2:
@@ -320,12 +384,15 @@ def prepare_dataset(manifest: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("component", choices=("dataset", "encoder", "all"))
+    parser.add_argument("component", choices=("dataset", "encoder", "video-refit", "all"))
+    parser.add_argument("--manifest", type=Path, default=Path("data/manifest.csv"))
     args = parser.parse_args()
     if args.component in ("encoder", "all"):
         prepare_encoder(Path("artifacts"))
     if args.component in ("dataset", "all"):
-        prepare_dataset(Path("data/manifest.csv"))
+        prepare_dataset(args.manifest)
+    if args.component == "video-refit":
+        prepare_video_refit(args.manifest, args.manifest.with_name("video-refit.csv"))
 
 
 if __name__ == "__main__":

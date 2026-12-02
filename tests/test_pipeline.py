@@ -10,7 +10,7 @@ from PIL import Image
 from media_origin.dataset import COLUMNS, Asset, audit
 from media_origin.encoder import preprocess
 from media_origin.evaluate import summarize
-from media_origin.model import INCONCLUSIVE, STRONG, WEAK, classify, combine
+from media_origin.model import INCONCLUSIVE, STRONG, WEAK, classify, clip_features, combine
 from media_origin.train import choose_thresholds
 
 
@@ -51,6 +51,16 @@ def test_conflicting_video_samples_and_low_resolution_abstain():
     assert classify("image", 80, 100, np.array([0.99]), bundle)[0] == INCONCLUSIVE
     assert classify("image", 256, 256, np.array([0.1]), bundle)[0] == WEAK
     assert combine(np.array([0.1, 0.2, 0.9]), "median") == pytest.approx(0.2)
+
+
+def test_clip_classifier_uses_temporal_feature_changes_and_keeps_disagreement_policy():
+    embeddings = np.array([[0.0, 1.0], [0.5, 0.5], [1.0, 0.0]])
+    feature = clip_features(embeddings, "mean-and-motion")
+    assert np.array_equal(feature, np.array([0.5, 0.5, 2.0, 2.0]))
+    assert np.array_equal(clip_features(embeddings[:1], "mean-and-motion")[2:], np.zeros(2))
+    bundle = {"image_thresholds": {"low": 0.3, "high": 0.7}, "video_thresholds": {"low": 0.2, "high": 0.8}}
+    assert classify("video", 256, 256, np.array([0.4, 0.5]), bundle, clip_score=0.9)[0] == STRONG
+    assert classify("video", 256, 256, np.array([0.2, 0.9]), bundle, clip_score=0.9)[0] == INCONCLUSIVE
 
 
 def test_thresholds_are_deterministic():
