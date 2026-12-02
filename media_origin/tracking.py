@@ -5,13 +5,13 @@ import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 
-import mlflow
-
 
 @contextmanager
 def experiment(name: str, params: dict):
-    os.environ.setdefault("MLFLOW_ALLOW_FILE_STORE", "true")
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+    os.environ.setdefault("MLFLOW_ALLOW_FILE_STORE", "true")
+    import mlflow
+
     mlflow.set_tracking_uri(Path("logs/mlruns").resolve().as_uri())
     mlflow.set_experiment("media-origin")
     try:
