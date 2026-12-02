@@ -1,0 +1,11 @@
+/.venv*/
+/.npm-cache/
+/.cache/
+/.streamlit/secrets.toml
+__pycache__/
+/.pytest_cache/
+/data/media/
+/artifacts/
+/logs/*.log
+/logs/*.db*
+/logs/mlruns/

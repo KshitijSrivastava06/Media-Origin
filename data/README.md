@@ -1,0 +1,9 @@
+# Dataset sources
+
+The manifest records the exact selected rows, source revision, origin label, usage terms and SHA-256 of each downloaded file. Downloaded media stays local under `data/media/`.
+
+- **Stills.** OpenFake core published splits, with fully generated stills and a restricted camera subset. Use the Pexels rows in train and validation and DOCCI rows in test. OpenFake is CC BY-NC 4.0. DOCCI camera photos are licensed by Google LLC under CC BY 4.0, and Pexels photographs retain the original Pexels License. The benchmark includes a camera-source shift as well as a generator shift. [OpenFake](https://huggingface.co/datasets/ComplexDataLab/OpenFake) · [DOCCI](https://google.github.io/docci/) · [Pexels License](https://www.pexels.com/license/)
+- **Clips.** DeepAction v1, by Matyas Bohacek and Hany Farid. Generated clips are CC BY 4.0. Camera clips retain the Pexels License. Both classes use excerpts from the first three seconds at up to 480 pixels on the long edge, with matched H.264 encoding and no audio. Setup streams only the frames it needs. Action groups stay within one partition, with DeepAction's StableDiffusion folder held out for test. The first video evaluation cohort refers to these normalized excerpts. [DeepAction](https://huggingface.co/datasets/faridlab/deepaction_v1) · [Dataset paper](https://arxiv.org/abs/2412.00526)
+- **Encoder.** The frozen OpenAI CLIP ViT-B/32 vision model uses Xenova's pinned quantized ONNX export. Setup verifies the upstream LFS digest. [OpenAI CLIP](https://github.com/openai/CLIP) · [ONNX export](https://huggingface.co/Xenova/clip-vit-base-patch32/tree/6b7c523703ae26e39be4b03774966f8571c7f523)
+
+Prompt grouping and content hashes catch documented relationships and exact duplicates. Visual near-duplicates with different prompt metadata may remain. Keep original assets local and consult source terms before redistributing them.
