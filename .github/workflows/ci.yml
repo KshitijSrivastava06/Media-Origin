@@ -1,4 +1,4 @@
-name: CPU fixture tests
+name: CPU fixture tests and Docker smoke test
 
 on: [push, pull_request]
 
@@ -17,3 +17,18 @@ jobs:
       - run: python -m pytest -q
       - run: python -m media_origin.dataset --metadata-only
       - run: python -m media_origin.dataset data/video-refit.csv --metadata-only
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker compose build
+      - name: Check inference dependencies
+        run: docker run --rm media-origin:local python -c 'import av; from media_origin.model import Detector; av.Codec("h264", "r")'
+      - name: Check the Streamlit listener
+        run: |
+          docker run --detach --name media-origin-smoke --publish 127.0.0.1:8502:8501 media-origin:local
+          trap 'docker logs media-origin-smoke && docker rm --force media-origin-smoke' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:8502/_stcore/health
+          curl --fail --silent --show-error http://127.0.0.1:8502/ > /dev/null

@@ -1,0 +1,23 @@
+name: media-origin
+
+services:
+  app:
+    build: .
+    image: media-origin:local
+    platform: linux/amd64
+    ports:
+      - "127.0.0.1:${MEDIA_ORIGIN_PORT:-8501}:8501"
+      - "[::1]:${MEDIA_ORIGIN_PORT:-8501}:8501"
+    volumes:
+      - type: bind
+        source: ./artifacts/model-bundle.json
+        target: /app/artifacts/model-bundle.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./artifacts/clip-vit-b32-int8.onnx
+        target: /app/artifacts/clip-vit-b32-int8.onnx
+        read_only: true
+        bind:
+          create_host_path: false

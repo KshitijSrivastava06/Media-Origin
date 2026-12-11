@@ -2,6 +2,23 @@
 
 A student-built, local tool that screens still images and short videos for signs of AI generation. The model uses frozen CLIP features and a small logistic regression classifier. The video path combines signals from up to eight timestamped frames.
 
+## Run with Docker
+
+Use Docker Compose with a Linux container engine. The container runs CPU inference using the existing `artifacts/model-bundle.json` and `artifacts/clip-vit-b32-int8.onnx` files. If those files are missing, follow the Windows setup below to prepare them.
+
+```powershell
+docker compose up --build --detach --wait
+```
+
+Open [Media Origin on port 8501](http://localhost:8501) (or `http://127.0.0.1:8501`). The container publishes only to loopback (`127.0.0.1` and `::1`). Compose mounts the two model files read-only and keeps training data, logs, and caches out of the image. Set `$env:MEDIA_ORIGIN_PORT` (for example, `8502`) before startup if running the Docker and native Windows demos side by side.
+
+```powershell
+docker compose logs app
+docker compose down
+```
+
+After updating a mounted model file, run `docker compose up --detach --force-recreate --wait` to load the new release.
+
 ## Run on Windows
 
 From this prepared workspace, launch the demo with PowerShell.
@@ -53,13 +70,15 @@ Treat the detector as a learning tool. Use independent evidence to establish aut
 ```text
 .
 ├── app.py                 Streamlit demo
+├── Dockerfile             Linux CPU inference image
+├── compose.yaml           Local container and read-only model mounts
 ├── media_origin/          Media decoding, model training, inference and evaluation
 ├── tests/                 CPU regression fixtures and tests
 ├── data/                  Dataset documentation and pinned manifest
 │   └── media/             Downloaded samples, kept local
 ├── artifacts/             Weights, cached embeddings, model and evaluation
 ├── logs/                  Resume checklist, command logs and experiment runs
-├── .github/workflows/     Windows CI
+├── .github/workflows/     Windows fixture tests and Linux container smoke test
 ├── problem.md             Problems and resolutions
 ├── MODEL_CARD.md           Model provenance, benchmark and limitations
 ├── prd.md                  Product scope and experimental targets

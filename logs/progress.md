@@ -31,3 +31,9 @@
 1. From this directory, launch the active demo with `./.venv/Scripts/python.exe -m streamlit run app.py`. Run setup from the README if the environment is missing.
 2. Audit the active dataset with `python -m media_origin.dataset data/video-refit.csv`. If assets are missing, restore them from `artifacts/releases/0.2.0/benchmark-media.zip` or run the README's preparation command.
 3. Review `artifacts/evaluation.json` and `MODEL_CARD.md` before the next experiment. Keep the existing releases and use a new artifact directory for training. Future detection claims require a fresh holdout.
+
+## Docker packaging
+
+- Added a non-root Linux CPU inference image, a narrow build context and read-only model mounts. Compose publishes to `127.0.0.1:8501` and `[::1]:8501` (matching Streamlit's internal port, with `$env:MEDIA_ORIGIN_PORT` available to avoid colliding with a native demo).
+- Verified Linux amd64 wheels for all pinned inference dependencies and validated the Compose configuration against the official schema. The existing 21 tests also passed. See `docker-wheels.log`, `docker-config-check.log` and `docker-project-tests.log`.
+- Built `media-origin:local` locally with Docker Compose, verified `av` H.264 decoding and `Detector` import inside the container, and confirmed `HTTP 200` on `127.0.0.1:8501` and `localhost:8501` (IPv4 and IPv6). The Linux CI job also builds the image and runs the smoke test.

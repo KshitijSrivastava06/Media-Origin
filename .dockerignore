@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!requirements.lock
+!app.py
+!media_origin/
+media_origin/**
+!media_origin/*.py
+!.streamlit/
+.streamlit/**
+!.streamlit/config.toml
