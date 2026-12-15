@@ -6,6 +6,7 @@ __pycache__/
 /.pytest_cache/
 /data/media/
 /artifacts/
-/logs/*.log
-/logs/*.db*
-/logs/mlruns/
+/logs/
+/implementation plan.md
+/prd.md
+/problem.md

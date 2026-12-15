@@ -1,6 +1,6 @@
 # Media Origin
 
-A student-built, local tool that screens still images and short videos for signs of AI generation. The model uses frozen CLIP features and a small logistic regression classifier. The video path combines signals from up to eight timestamped frames.
+A local, offline tool that screens still images and short videos for signs of AI generation. The model uses frozen CLIP features and a small logistic regression classifier. The video path combines signals from up to eight timestamped frames.
 
 ## Run with Docker
 
@@ -63,7 +63,7 @@ Freeze the configuration before running the held-out test. The evaluation writes
 
 The active demo loads `artifacts/model-bundle.json`. The local release directories under `artifacts/releases/` hold a manifest, verified dataset archive, bundle and evaluation for each release. To roll back the demo, restore the earlier bundle to the active path. To recover the exact benchmark files, extract the corresponding `benchmark-media.zip` into `data/` and rerun the manifest audit.
 
-Treat the detector as a learning tool. Use independent evidence to establish authenticity. Brief video edits can fall between samples. See the [model card](MODEL_CARD.md), [dataset sources](data/README.md), and [implementation log](logs/progress.md).
+Treat the detector as a screening tool rather than definitive proof. Use independent evidence to establish authenticity. Brief video edits can fall between samples. See the [model card](MODEL_CARD.md) and [dataset sources](data/README.md).
 
 ## Directory map
 
@@ -76,11 +76,7 @@ Treat the detector as a learning tool. Use independent evidence to establish aut
 ├── tests/                 CPU regression fixtures and tests
 ├── data/                  Dataset documentation and pinned manifest
 │   └── media/             Downloaded samples, kept local
-├── artifacts/             Weights, cached embeddings, model and evaluation
-├── logs/                  Resume checklist, command logs and experiment runs
+├── artifacts/             Weights, cached embeddings, model and evaluation (local)
 ├── .github/workflows/     Windows fixture tests and Linux container smoke test
-├── problem.md             Problems and resolutions
-├── MODEL_CARD.md           Model provenance, benchmark and limitations
-├── prd.md                  Product scope and experimental targets
-└── implementation plan.md
+└── MODEL_CARD.md          Model provenance, benchmark and limitations
 ```

@@ -2,7 +2,7 @@
 
 ## Intended use
 
-Media Origin is an offline student demonstration for screening still images and short clips. Its results are cues for further review. Use independent provenance evidence to verify an asset. The evaluated classes are fully generated visuals and camera-origin media.
+Media Origin is an offline screening tool for still images and short clips. Its results are cues for further review. Use independent provenance evidence to verify an asset. The evaluated classes are fully generated visuals and camera-origin media.
 
 ## Model
 
